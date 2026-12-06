@@ -123,15 +123,43 @@ APK="$ROOT/out/app-release.apk"
 
 # 体积优化：Gradle 产物 so 带调试符号（单个 libmagiskboot.so 约 3MB），
 # 这里先 llvm-strip 去掉符号表，再用最大压缩重打包，最后 zipalign + 重签名。
-# 注意：APK 已带 V2 签名，重打包后必须用同一 debug keystore 重签，否则签名失效。
-# 若缺少 llvm-strip/zipalign/apksigner/debug keystore，则跳过优化、输出原始 APK。
+# 注意：APK 已带 V2 签名，重打包后必须重新签名，否则签名失效。
+# Release 签名优先使用仓库内 platform 密钥（release-keys/），否则回退 debug keystore。
 ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign -type f 2>/dev/null | sort -V | tail -1)"
 APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -1)"
 LLVM_STRIP="$(find "$ANDROID_HOME/ndk" -path '*/llvm/prebuilt/*/bin/llvm-strip' -type f 2>/dev/null | head -1)"
 [ -n "$LLVM_STRIP" ] || LLVM_STRIP="$(command -v llvm-strip || true)"
+SIGN_KEY="${RELEASE_KEY:-$ROOT/release-keys/platform.pk8}"
+SIGN_CERT="${RELEASE_CERT:-$ROOT/release-keys/platform.x509.pem}"
 DEBUG_KS="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
 
-if [ -n "$ZIPALIGN" ] && [ -n "$APKSIGNER" ] && [ -n "$LLVM_STRIP" ] && [ -f "$DEBUG_KS" ]; then
+# Alpha 官方签名方案：仅 V2 scheme（v1/v3/v3.1/v3.2/v4 全部关闭）
+# 官方 Alpha APK: V1=false, V2=true, V3=false, V3.1=false, V3.2=false, V4=false
+# 注：apksigner 的 --v3-signing-enabled false 会同时禁用 v3/v3.1/v3.2（同属 v3 块）
+SIGN_SCHEME_ARGS=(
+    --v1-signing-enabled false
+    --v2-signing-enabled true
+    --v3-signing-enabled false
+    --v4-signing-enabled false
+)
+
+sign_apk() {
+    local in="$1" out="$2"
+    if [ -f "$SIGN_KEY" ] && [ -f "$SIGN_CERT" ]; then
+        say "签名方式: platform 密钥 + Alpha 官方 V2-only 签名方案"
+        "$APKSIGNER" sign "${SIGN_SCHEME_ARGS[@]}" \
+            --key "$SIGN_KEY" --cert "$SIGN_CERT" --out "$out" "$in"
+    elif [ -f "$DEBUG_KS" ]; then
+        warn "未找到 platform 密钥，回退 debug keystore 签名"
+        "$APKSIGNER" sign "${SIGN_SCHEME_ARGS[@]}" \
+            --ks "$DEBUG_KS" --ks-pass pass:android --key-pass pass:android \
+            --out "$out" "$in"
+    else
+        die "未找到任何可用签名密钥（platform 或 debug keystore）"
+    fi
+}
+
+if [ -n "$ZIPALIGN" ] && [ -n "$APKSIGNER" ] && [ -n "$LLVM_STRIP" ]; then
     say "体积优化: llvm-strip + 最大压缩 + zipalign + apksigner 重签名 ..."
     TMPDIR="$(mktemp -d)"
     (cd "$TMPDIR" && unzip -q "$APK")
@@ -149,15 +177,18 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED
         zout.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 PY
     "$ZIPALIGN" -f -p 4 "$TMPDIR/repacked.apk" "$TMPDIR/aligned.apk"
-    "$APKSIGNER" sign \
-        --ks "$DEBUG_KS" --ks-pass pass:android --key-pass pass:android \
-        --out "$ROOT/$OUTPUT" "$TMPDIR/aligned.apk"
+    sign_apk "$TMPDIR/aligned.apk" "$ROOT/$OUTPUT"
     rm -rf "$TMPDIR"
     "$APKSIGNER" verify "$ROOT/$OUTPUT" || die "重签名校验失败"
     rm -f "$ROOT/$OUTPUT.idsig"
 else
-    warn "缺少 llvm-strip/zipalign/apksigner/debug keystore，跳过体积优化，输出原始 APK"
-    cp "$APK" "$ROOT/$OUTPUT"
+    warn "缺少 llvm-strip/zipalign/apksigner，跳过体积优化，仅重签名"
+    TMPAPK="$(mktemp)"
+    [ -n "$APKSIGNER" ] || die "未找到 apksigner，无法签名"
+    [ -n "$ZIPALIGN" ] || cp "$APK" "$TMPAPK"
+    [ -z "$ZIPALIGN" ] || "$ZIPALIGN" -f -p 4 "$APK" "$TMPAPK"
+    sign_apk "$TMPAPK" "$ROOT/$OUTPUT"
+    rm -f "$TMPAPK" "$ROOT/$OUTPUT.idsig"
 fi
 
 SIZE="$(du -h "$ROOT/$OUTPUT" | cut -f1)"
