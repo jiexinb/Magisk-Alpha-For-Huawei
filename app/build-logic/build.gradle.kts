@@ -4,6 +4,8 @@ plugins {
 
 repositories {
     google()
+    maven("https://maven.aliyun.com/repository/public")
+    maven("https://maven.aliyun.com/repository/central")
     mavenCentral()
 }
 

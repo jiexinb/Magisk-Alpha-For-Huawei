@@ -42,6 +42,14 @@
     <string name="install_start">开始</string>
     <string name="manager_download_install">立即安装</string>
     <string name="direct_install">直接安装（推荐）</string>
+    <string name="select_partition_title">请选择要修补分区</string>
+    <string name="select_partition_msg">对于华为等特殊分区的设备请在下方选择可用的 root 分区</string>
+    <string name="partition_scan_empty">未检测到可修补的分区，请改用“修补固件 / 镜像”。</string>
+    <string name="partition_current_magisk">当前 Magisk</string>
+    <string name="partition_label_ramdisk">ramdisk（推荐）</string>
+    <string name="partition_label_recovery_ram">recovery_ram（老设备选择）</string>
+    <string name="partition_label_legacy">%1$s（老设备选择）</string>
+    <string name="partition_install">开始安装</string>
     <string name="install_inactive_slot">安装到未使用的槽位（OTA 后）</string>
     <string name="install_inactive_slot_msg">将在重启后强制切换到另一个槽位！注意只能在 OTA 更新完成后的重启之前使用。</string>
     <string name="setup_title">修复安装</string>
@@ -240,4 +248,16 @@
     <string name="install_unknown_denied">允许安装未知应用以使用此功能</string>
     <string name="app_not_found">找不到可处理此操作的应用</string>
     <string name="reboot_apply_change">重启后生效</string>
+    <string name="download_googlebook_recovery_image">下载最新的 Googlebook 恢复镜像</string>
+    <string name="download_pixel_factory_image">下载最新的 Pixel 工厂镜像</string>
+    <string name="log_save_failed">保存日志失败</string>
+    <string name="no_usb_drive_found">未检测到 USB 设备，请插入 U 盘。</string>
+    <string name="output_destination">输出目标</string>
+    <string name="patch_image">修补固件 / 镜像</string>
+    <string name="patch_image_msg">支持的文件格式与输出：\n• <b>Boot / recovery 镜像 (.img)</b>：修补 boot、init_boot 或 recovery，输出修补后的 .img\n• <b>OTA / 工厂包 (.zip, payload.bin)</b>：提取目标镜像并输出修补后的 .img\n• <b>Odin 固件 (.tar)</b>：修补其中的镜像并输出修补后的 .tar\n• <b>Googlebook 恢复镜像 (.bin, .zip)</b>：输出修补后的 .bin 或刷入 U 盘</string>
+    <string name="running_exit_title">正在执行</string>
+    <string name="running_exit_msg">确定要退出吗？正在执行的操作可能无法完成。</string>
+    <string name="save_to_file">保存到文件</string>
+    <string name="select_from_storage">从存储中选择</string>
+    <string name="usb_overwrite_warning">所选 U 盘上的所有数据将被永久清除。</string>
 </resources>

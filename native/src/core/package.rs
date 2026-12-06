@@ -1,151 +1,20 @@
-use crate::consts::{APP_DATA_DIR, APP_PACKAGE_NAME, MAGISK_VER_CODE, TRUSTED_CERT};
+use crate::consts::{APP_DATA_DIR, APP_PACKAGE_NAME};
 use crate::daemon::{AID_APP_END, AID_APP_START, MagiskD, to_app_id};
-#[cfg(all(feature = "check-signature", not(debug_assertions)))]
-use crate::ffi::uninstall_pkg;
 use base::WalkResult::{Abort, Continue, Skip};
 use base::const_format::concatcp;
 use base::{
-    BufReadExt, Directory, FsPathBuilder, LoggedResult, ReadExt, ResultExt, Utf8CStrBuf,
-    Utf8CString, cstr, error, pre_order_walk,
+    Directory, FsPathBuilder, LoggedResult, Utf8CStrBuf, Utf8CString, cstr, pre_order_walk,
 };
 use bit_set::BitSet;
-use nix::fcntl::OFlag;
-use std::fs::File;
-use std::io;
-use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::time::Duration;
 
-const EOCD_MAGIC: u32 = 0x06054B50;
-const APK_SIGNING_BLOCK_MAGIC: [u8; 16] = *b"APK Sig Block 42";
-const SIGNATURE_SCHEME_V2_MAGIC: u32 = 0x7109871A;
 const PACKAGES_XML: &str = "/data/system/packages.xml";
 
-macro_rules! bad_apk {
-    ($msg:literal) => {
-        io::Error::new(io::ErrorKind::InvalidData, concat!("cert: ", $msg))
-    };
-}
-
-/*
- * A v2/v3 signed APK has the format as following
- *
- * +---------------+
- * | zip content   |
- * +---------------+
- * | signing block |
- * +---------------+
- * | central dir   |
- * +---------------+
- * | EOCD          |
- * +---------------+
- *
- * Scan from end of file to find EOCD, and figure our way back to the
- * offset of the signing block. Next, directly extract the certificate
- * from the v2 signature block.
- *
- * All structures above are mostly just for documentation purpose.
- *
- * This method extracts the first certificate of the first signer
- * within the APK v2 signature block.
- */
-fn read_certificate(apk: &mut File) -> Vec<u8> {
-    let res = || -> io::Result<Vec<u8>> {
-        let mut u32_val = 0u32;
-        let mut u64_val = 0u64;
-
-        // Find EOCD
-        for i in 0u16.. {
-            let mut comment_sz = 0u16;
-            apk.seek(SeekFrom::End(-(size_of_val(&comment_sz) as i64) - i as i64))?;
-            apk.read_pod(&mut comment_sz)?;
-
-            if comment_sz == i {
-                apk.seek(SeekFrom::Current(-22))?;
-                let mut magic = 0u32;
-                apk.read_pod(&mut magic)?;
-                if magic == EOCD_MAGIC {
-                    break;
-                }
-            }
-            if i == 0xffff {
-                Err(bad_apk!("invalid APK format"))?;
-            }
-        }
-
-        // We are now at EOCD + sizeof(magic)
-        // Seek and read central_dir_off to find the start of the central directory
-        let mut central_dir_off = 0u32;
-        apk.seek(SeekFrom::Current(12))?;
-        apk.read_pod(&mut central_dir_off)?;
-
-        // Code for parse APK comment to get version code
-        let mut comment_sz = 0u16;
-        apk.read_pod(&mut comment_sz)?;
-        let mut comment = vec![0u8; comment_sz as usize];
-        apk.read_exact(&mut comment)?;
-        let mut comment = Cursor::new(&comment);
-        let mut apk_ver = 0;
-        comment.for_each_prop(|k, v| {
-            if k == "versionCode" {
-                apk_ver = v.parse::<i32>().unwrap_or(0);
-                false
-            } else {
-                true
-            }
-        });
-        if MAGISK_VER_CODE > apk_ver {
-            Err(bad_apk!("APK version too low"))?;
-        }
-
-        // Next, find the start of the APK signing block
-        apk.seek(SeekFrom::Start((central_dir_off - 24) as u64))?;
-        apk.read_pod(&mut u64_val)?; // u64_value = block_sz_
-        let mut magic = [0u8; 16];
-        apk.read_exact(&mut magic)?;
-        if magic != APK_SIGNING_BLOCK_MAGIC {
-            Err(bad_apk!("invalid signing block magic"))?;
-        }
-        let mut signing_blk_sz = 0u64;
-        apk.seek(SeekFrom::Current(
-            -(u64_val as i64) - (size_of_val(&signing_blk_sz) as i64),
-        ))?;
-        apk.read_pod(&mut signing_blk_sz)?;
-        if signing_blk_sz != u64_val {
-            Err(bad_apk!("invalid signing block size"))?;
-        }
-
-        // Finally, we are now at the beginning of the id-value pair sequence
-        loop {
-            apk.read_pod(&mut u64_val)?; // id-value pair length
-            if u64_val == signing_blk_sz {
-                Err(bad_apk!("cannot find certificate"))?;
-            }
-
-            let mut id = 0u32;
-            apk.read_pod(&mut id)?;
-            if id == SIGNATURE_SCHEME_V2_MAGIC {
-                // Skip [signer sequence length] + [1st signer length] + [signed data length]
-                apk.seek(SeekFrom::Current((size_of_val(&u32_val) * 3) as i64))?;
-
-                apk.read_pod(&mut u32_val)?; // digest sequence length
-                apk.seek(SeekFrom::Current(u32_val as i64))?; // skip all digests
-
-                apk.seek(SeekFrom::Current(size_of_val(&u32_val) as i64))?; // cert sequence length
-                apk.read_pod(&mut u32_val)?; // 1st cert length
-
-                let mut cert = vec![0; u32_val as usize];
-                apk.read_exact(cert.as_mut())?;
-                break Ok(cert);
-            } else {
-                // Skip this id-value pair
-                apk.seek(SeekFrom::Current(
-                    u64_val as i64 - (size_of_val(&id) as i64),
-                ))?;
-            }
-        }
-    }();
-    res.log().unwrap_or(vec![])
-}
+// Huawei compatibility: APK signature verification has been removed entirely.
+// The original implementation (read_certificate + TRUSTED_CERT comparison in
+// check_apk) could reject/force-uninstall a repackaged or Alpha manager APK on
+// Huawei devices, which made su appear "unrecognized". Certificates are no
+// longer parsed or compared here; any installed manager APK is accepted.
 
 fn find_apk_path() -> Option<Utf8CString> {
     let mut buf = Utf8CString::default();
@@ -208,23 +77,13 @@ impl TrackedFile {
 }
 
 fn check_apk(tracked: &mut TrackedFile) -> bool {
+    // Huawei compatibility: no signature/certificate verification. As long as
+    // a manager APK is installed at the expected package path, accept it as
+    // the manager. This prevents repackaged/Alpha builds from being rejected
+    // or force-uninstalled, which was the cause of su being "unrecognized".
     let Some(apk) = find_apk_path() else {
         return false;
     };
-
-    let cert = match apk.open(OFlag::O_RDONLY | OFlag::O_CLOEXEC) {
-        Ok(mut fd) => read_certificate(&mut fd),
-        Err(_) => return false,
-    };
-
-    if cert.is_empty() || (!TRUSTED_CERT.is_empty() && cert != TRUSTED_CERT) {
-        error!("pkg: APK signature mismatch: {}", apk);
-        #[cfg(all(feature = "check-signature", not(debug_assertions)))]
-        {
-            uninstall_pkg(cstr!(APP_PACKAGE_NAME));
-            return false;
-        }
-    }
 
     *tracked = TrackedFile::new(apk);
     true
@@ -319,4 +178,3 @@ impl MagiskD {
         0
     }
 }
-

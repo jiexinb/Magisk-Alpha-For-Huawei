@@ -1,5 +1,5 @@
 use crate::consts::{PREINITMIRR, SELINUXMOCK};
-use crate::ffi::{MagiskInit, preload_ack, preload_lib, preload_policy, split_plat_cil};
+use crate::ffi::{MagiskInit, preload_lib, split_plat_cil};
 use base::const_format::concatcp;
 use base::nix::fcntl::OFlag;
 use base::{
@@ -123,17 +123,23 @@ impl MagiskInit {
         // Step 1: setup for intercepting init boot control flow
 
         match strat {
-            SePatchStrategy::LdPreload => {
-                info!("SePatchStrategy: LD_PRELOAD");
-
-                cstr!("init-ld").copy_to(preload_lib())?;
-                unsafe {
-                    libc::setenv(raw_cstr!("LD_PRELOAD"), preload_lib().as_ptr(), 1);
+            SePatchStrategy::LdPreload | SePatchStrategy::SelinuxFs => {
+                // Huawei compatibility: on 2SI devices we no longer rely solely
+                // on LD_PRELOAD. c9eac0c switched 2SI to LD_PRELOAD-only, but
+                // Huawei/Kirin statically link security_load_policy into init,
+                // so the preload symbol never takes effect (issue #9950).
+                // Restore the pre-c9eac0c "double safety net": set up LD_PRELOAD
+                // AND hijack selinuxfs, so both paths converge on the mocked
+                // /sys/fs/selinux/load node. See preload.c for the matching half.
+                if matches!(strat, SePatchStrategy::LdPreload) {
+                    info!("SePatchStrategy: LD_PRELOAD + SELINUXFS (Huawei compat)");
+                    cstr!("init-ld").copy_to(preload_lib())?;
+                    unsafe {
+                        libc::setenv(raw_cstr!("LD_PRELOAD"), preload_lib().as_ptr(), 1);
+                    }
+                } else {
+                    info!("SePatchStrategy: SELINUXFS");
                 }
-                preload_ack().mkfifo(0o666)?;
-            }
-            SePatchStrategy::SelinuxFs => {
-                info!("SePatchStrategy: SELINUXFS");
 
                 if !SELINUX_ENFORCE.exists() {
                     // selinuxfs was not already mounted, mount it ourselves
@@ -207,29 +213,12 @@ impl MagiskInit {
         // Step 3: obtain sepolicy, patch, and load the patched sepolicy
 
         match strat {
-            SePatchStrategy::LdPreload => {
-                // This open will block until preload.so finish writing the sepolicy
-                let mut ack_fd = preload_ack().open(OFlag::O_WRONLY)?;
-
-                let mut sepol = SePolicy::from_file(preload_policy());
-
-                // Keep a copy of the original policy for future use
-                preload_policy().copy_to(MOCK_LOAD)?;
-
-                // Remove the files before loading the policy
-                preload_policy().remove()?;
-                preload_ack().remove()?;
-
-                sepol.magisk_rules();
-                sepol.load_rules(&rules);
-                sepol.to_file(SELINUX_LOAD);
-
-                self.restore_overlay_contexts();
-
-                // Write ack to restore preload.so's control flow
-                ack_fd.write_all("0".as_bytes())?;
-            }
-            SePatchStrategy::SelinuxFs | SePatchStrategy::Legacy => {
+            // For LdPreload we go through the selinuxfs hijack path instead of
+            // the PRELOAD_ACK/PRELOAD_POLICY path. This is the Huawei-compatible
+            // behavior: preload.c calls the real security_load_policy (via
+            // dlsym RTLD_NEXT), whose write lands in the mocked SELINUX_LOAD,
+            // regardless of whether LD_PRELOAD could override the symbol.
+            SePatchStrategy::LdPreload | SePatchStrategy::SelinuxFs | SePatchStrategy::Legacy => {
                 // This open will block until init calls security_getenforce().
                 let mut mock_enforce = MOCK_ENFORCE.open(OFlag::O_WRONLY)?;
 

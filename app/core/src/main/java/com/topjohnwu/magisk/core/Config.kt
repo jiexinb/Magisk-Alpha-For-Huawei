@@ -88,7 +88,9 @@ object Config : PreferenceConfig, DBConfig {
     private var checkUpdatePrefs by preference(Key.CHECK_UPDATES, true)
     private var localePrefs by preference(Key.LOCALE, "")
     var doh by preference(Key.DOH, false)
-    var updateChannel by preference(Key.RELEASE_CHANNEL, Value.DEFAULT_CHANNEL)
+    // Default to the release (stable) update channel instead of the auto-detecting
+    // default that could bounce into beta when a local build is newer than stable.
+    var updateChannel by preference(Key.RELEASE_CHANNEL, Value.STABLE_CHANNEL)
     val updateChannelIndex get() = when (updateChannel) {
         Value.DEFAULT_CHANNEL ->
             if (BuildConfig.DEBUG) Value.DEBUG_CHANNEL else Value.STABLE_CHANNEL

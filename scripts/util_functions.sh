@@ -382,6 +382,15 @@ find_boot_image() {
     BOOTIMAGE="/dev/block/by-name/vendor_boot$SLOT"
   elif $RECOVERYMODE; then
     BOOTIMAGE=$(find_block "recovery$SLOT" "sos")
+  elif [ -e "/dev/block/by-name/ramdisk$SLOT" ]; then
+    # Huawei/Kirin (and other) devices split the boot image into separate
+    # kernel and ramdisk partitions. Magisk only modifies the ramdisk, so
+    # prefer the ramdisk partition over boot whenever it exists.
+    BOOTIMAGE="/dev/block/by-name/ramdisk$SLOT"
+  elif [ -e "/dev/block/by-name/rec_ramdisk$SLOT" ]; then
+    # Some MediaTek devices root from a recovery ramdisk instead of a plain
+    # ramdisk partition; prefer it as well.
+    BOOTIMAGE="/dev/block/by-name/rec_ramdisk$SLOT"
   elif [ -e "/dev/block/by-name/init_boot$SLOT" ] && is_gt_gki_13; then
     # init_boot is only used with GKI 13+. It is possible that some devices with init_boot
     # partition still uses Android 12 GKI or previous kernels, so we need to explicitly detect that scenario.
@@ -400,6 +409,43 @@ find_boot_image() {
     # Lets see what fstabs tells me
     BOOTIMAGE=$(grep -v '#' /etc/*fstab* | grep -E '/boot(img)?[^a-zA-Z]' | grep -oE '/dev/[a-zA-Z0-9_./-]*' | head -n 1)
   fi
+}
+
+# find_boot_partitions <slot>
+# List every flashable boot/ramdisk partition that actually exists on this
+# device, so the user can pick the exact image to patch during direct install.
+# Each line is "<type>|<block device path>|<patched>". Ordering is by
+# preference: ramdisk first, then recovery-ramdisk variants (old devices),
+# then the standard boot images. Nonexistent partitions are omitted.
+#
+# Performance: resolve paths by a single pass over the by-name symlink dirs
+# with plain -e checks (microseconds). find_block recursively scans all of
+# /dev/block for every name, which caused a multi-second freeze when opening
+# the dialog; it is only used as a last resort on devices with no by-name dir.
+find_boot_partitions() {
+  local slot="$1" name path base found
+  local bases=""
+  for base in /dev/block/by-name /dev/block/bootdevice/by-name \
+              /dev/block/platform/*/by-name /dev/block/mapper; do
+    [ -d "$base" ] && bases="$bases $base"
+  done
+
+  for name in ramdisk recovery_ram recovery_ramdisk ramdisk_recovery rec_ramdisk \
+              init_boot vendor_boot boot recovery; do
+    path=""
+    found=0
+    for base in $bases; do
+      if [ -e "$base/${name}${slot}" ]; then
+        path="$base/${name}${slot}"; found=1; break
+      elif [ -e "$base/$name" ]; then
+        path="$base/$name"; found=1; break
+      fi
+    done
+    if [ "$found" -eq 0 ] && [ -z "$bases" ]; then
+      path=$(find_block "${name}${slot}" "$name" 2>/dev/null)
+    fi
+    [ -n "$path" ] && echo "$name|$path|0"
+  done
 }
 
 flash_image() {
@@ -426,7 +472,7 @@ flash_image() {
   return 0
 }
 
-# Common installation script for flash_script.sh and addon.d.sh
+# Common installation script for flash_script.sh
 install_magisk() {
   cd $MAGISKBIN
 

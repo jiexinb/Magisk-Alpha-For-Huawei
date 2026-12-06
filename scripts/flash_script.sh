@@ -32,7 +32,7 @@ if echo $MAGISK_VER | grep -q '\.'; then
 else
   PRETTY_VER="$MAGISK_VER($MAGISK_VER_CODE)"
 fi
-print_title "Magisk $PRETTY_VER Installer"
+print_title "Magisk Alpha $PRETTY_VER Installer"
 
 is_mounted /data || mount /data || is_mounted /cache || mount /cache
 mount_partitions
@@ -76,15 +76,7 @@ rm -f $MAGISKBIN/bootctl $MAGISKBIN/main.jar \
 
 chmod -R 755 $MAGISKBIN
 
-# addon.d
-if [ -d /system/addon.d ]; then
-  ui_print "- Adding addon.d survival script"
-  blockdev --setrw /dev/block/mapper/system$SLOT 2>/dev/null
-  mount -o rw,remount /system || mount -o rw,remount /
-  ADDOND=/system/addon.d/99-magisk.sh
-  cp -af $COMMONDIR/addon.d.sh $ADDOND
-  chmod 755 $ADDOND
-fi
+# Magisk Alpha: addon.d support removed
 
 ##################
 # Image Patching

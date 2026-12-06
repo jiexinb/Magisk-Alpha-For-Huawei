@@ -93,7 +93,9 @@ restore_imgs() {
   local BACKUPDIR=/data/magisk_backup_$SHA1
   [ -d $BACKUPDIR ] || return 1
   [ -f $BACKUPDIR/boot.img.gz ] || return 1
-  flash_image $BACKUPDIR/boot.img.gz $1
+  flash_image $BACKUPDIR/boot.img.gz $1 || return 1
+  # Magisk Alpha: remove backup files after restoring the boot image
+  rm -rf $BACKUPDIR
 }
 
 post_ota() {

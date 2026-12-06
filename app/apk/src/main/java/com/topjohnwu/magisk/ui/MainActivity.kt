@@ -112,12 +112,8 @@ class MainActivity : ComponentActivity(), SplashScreenHost {
     override fun onCreateUi(savedInstanceState: Bundle?) {
         showUnsupportedMessage()
 
-        // Only ask on startup, not every time the activity is recreated
-        if (savedInstanceState == null && Config.checkUpdate) {
-            extension.withPermission(Manifest.permission.POST_NOTIFICATIONS) {
-                Config.checkUpdate = it
-            }
-        }
+        // Magisk Alpha: do not proactively request permissions on startup.
+        // Notification permission is only requested when the user explicitly needs it.
 
         val initialTab = getRequestedTab(intent) ?: Tab.HOME.ordinal
 

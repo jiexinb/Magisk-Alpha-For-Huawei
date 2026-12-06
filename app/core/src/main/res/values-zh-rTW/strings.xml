@@ -43,6 +43,14 @@
     <string name="install_start">開始執行</string>
     <string name="manager_download_install">點選以下載並安裝</string>
     <string name="direct_install">直接安裝（建議）</string>
+    <string name="select_partition_title">請選擇要修補分割區</string>
+    <string name="select_partition_msg">對於華為等特殊分割區的裝置請在下方選擇可用的 root 分割區</string>
+    <string name="partition_scan_empty">未偵測到可修補的分割區，請改用「修補韌體 / 映像檔」。</string>
+    <string name="partition_current_magisk">目前 Magisk</string>
+    <string name="partition_label_ramdisk">ramdisk（建議）</string>
+    <string name="partition_label_recovery_ram">recovery_ram（舊裝置選擇）</string>
+    <string name="partition_label_legacy">%1$s（舊裝置選擇）</string>
+    <string name="partition_install">開始安裝</string>
     <string name="install_inactive_slot">安裝到非使用中的槽位（在 OTA 更新後）</string>
     <string name="install_inactive_slot_msg">您的裝置將在下次重新啟動後強制切換到非使用中的槽位！\n這個選項僅在 OTA 更新完畢後使用。\n請問是否繼續？</string>
     <string name="setup_title">修復安裝</string>
@@ -247,4 +255,16 @@
     <string name="install_unknown_denied">允許「安裝未知應用程式」以啟用此功能</string>
     <string name="app_not_found">沒有可以處理這個動作的應用程式</string>
     <string name="reboot_apply_change">重新啟動裝置以套用設定變更</string>
+    <string name="download_googlebook_recovery_image">下載最新的 Googlebook 修復映像檔</string>
+    <string name="download_pixel_factory_image">下載最新的 Pixel 原廠映像檔</string>
+    <string name="log_save_failed">儲存記錄檔失敗</string>
+    <string name="no_usb_drive_found">未偵測到 USB 裝置，請插入隨身碟。</string>
+    <string name="output_destination">輸出目的地</string>
+    <string name="patch_image">修補韌體 / 映像檔</string>
+    <string name="patch_image_msg">支援的檔案格式與輸出：\n• <b>Boot / recovery 映像檔 (.img)</b>：修補 boot、init_boot 或 recovery，輸出修補後的 .img\n• <b>OTA / 原廠包 (.zip, payload.bin)</b>：擷取目標映像檔並輸出修補後的 .img\n• <b>Odin 韌體 (.tar)</b>：修補其中的映像檔並輸出修補後的 .tar\n• <b>Googlebook 修復映像檔 (.bin, .zip)</b>：輸出修補後的 .bin 或刷入隨身碟</string>
+    <string name="running_exit_title">執行中</string>
+    <string name="running_exit_msg">確定要結束嗎？正在執行的操作可能無法完成。</string>
+    <string name="save_to_file">儲存至檔案</string>
+    <string name="select_from_storage">從儲存空間選擇</string>
+    <string name="usb_overwrite_warning">所選隨身碟上的所有資料將被永久清除。</string>
 </resources>

@@ -173,7 +173,7 @@ fun Project.setupCoreLib() {
                 inputs.property("version", Config.version)
                 inputs.property("versionCode", Config.versionCode)
                 from(rootFile("scripts")) {
-                    include("util_functions.sh", "boot_patch.sh", "addon.d.sh",
+                    include("util_functions.sh", "boot_patch.sh",
                         "app_functions.sh", "uninstaller.sh", "module_installer.sh")
                 }
                 filesMatching("**/util_functions.sh") {
@@ -272,7 +272,7 @@ fun Project.setupMainApk() {
         namespace = "com.topjohnwu.magisk"
 
         defaultConfig {
-            applicationId = "com.topjohnwu.magisk"
+            applicationId = "io.github.vvb2060.magisk"
             versionName = Config.version
             versionCode = Config.versionCode
             ndk {

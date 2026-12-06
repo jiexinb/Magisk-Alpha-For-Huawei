@@ -100,6 +100,7 @@ fun InstallDialog(
 ) {
     val installUiState by installVm.uiState.collectAsStateWithLifecycle()
     var showPatchDialog by rememberSaveable { mutableStateOf(false) }
+    var showPartitionDialog by rememberSaveable { mutableStateOf(false) }
 
     val secondSlotDialog = rememberConfirmDialog()
     val secondSlotTitle = stringResource(android.R.string.dialog_alert_title)
@@ -122,6 +123,13 @@ fun InstallDialog(
         }
     }
 
+    LaunchedEffect(installUiState.showPartitionDialog) {
+        if (installUiState.showPartitionDialog) {
+            showPartitionDialog = true
+            installVm.onPartitionDialogDismissed()
+        }
+    }
+
     if (showPatchDialog) {
         PatchComposableDialog(
             candidate = installUiState.candidate,
@@ -130,6 +138,19 @@ fun InstallDialog(
             onConfirm = { uri, usbDevice ->
                 showPatchDialog = false
                 installVm.onPatchSelected(uri, usbDevice)
+            }
+        )
+    }
+
+    if (showPartitionDialog) {
+        PartitionSelectDialog(
+            partitions = installUiState.bootPartitions,
+            defaultSelectedPath = installUiState.selectedPartition?.path,
+            scanning = !installUiState.partitionScanDone,
+            onDismiss = { showPartitionDialog = false },
+            onConfirm = { partition ->
+                showPartitionDialog = false
+                installVm.selectPartition(partition)
             }
         )
     }
@@ -212,8 +233,8 @@ fun InstallDialog(
                                 title = stringResource(CoreR.string.direct_install),
                                 onClick = {
                                     onDismiss()
+                                    // Scan partitions and let the user choose the target
                                     installVm.selectMethod(InstallViewModel.Method.DIRECT)
-                                    installVm.install()
                                 },
                             )
                         }
@@ -662,6 +683,115 @@ fun PatchComposableDialog(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun partitionLabel(type: String): String {
+    return when (type) {
+        "ramdisk" -> stringResource(CoreR.string.partition_label_ramdisk)
+        // Each recovery-ramdisk variant keeps its own name plus a shared hint,
+        // so no two rows collide (e.g. "recovery_ramdisk" vs "recovery").
+        "recovery_ram", "recovery_ramdisk", "ramdisk_recovery", "rec_ramdisk" ->
+            stringResource(CoreR.string.partition_label_legacy, type)
+        // boot / init_boot / vendor_boot / recovery show their own name.
+        else -> type
+    }
+}
+
+@Composable
+private fun PartitionSelectDialog(
+    partitions: List<InstallViewModel.BootPartition>,
+    defaultSelectedPath: String?,
+    scanning: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (InstallViewModel.BootPartition) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var selected by rememberSaveable { mutableStateOf(defaultSelectedPath) }
+    val chosen = partitions.firstOrNull { it.path == selected }
+        ?: partitions.firstOrNull { it.isPatched }
+        ?: partitions.firstOrNull()
+
+    MagiskDialog(
+        modifier = modifier,
+        onDismissRequest = onDismiss,
+        title = stringResource(CoreR.string.select_partition_title),
+        confirmText = stringResource(CoreR.string.partition_install),
+        onConfirm = { chosen?.let(onConfirm) },
+        confirmEnabled = chosen != null && !scanning,
+        dismissText = stringResource(android.R.string.cancel),
+        onDismiss = onDismiss,
+        scrollable = true,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = stringResource(CoreR.string.select_partition_msg),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (scanning) {
+                Text(
+                    text = stringResource(CoreR.string.loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Column(modifier = Modifier.selectableGroup()) {
+                partitions.forEach { partition ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .selectable(
+                                selected = chosen?.path == partition.path,
+                                onClick = { selected = partition.path },
+                                role = Role.RadioButton
+                            )
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = chosen?.path == partition.path,
+                            onClick = null
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = partitionLabel(partition.label),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (partition.isPatched) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(CoreR.string.partition_current_magisk),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Text(
+                                text = partition.path,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!scanning && partitions.isEmpty()) {
+                Text(
+                    text = stringResource(CoreR.string.partition_scan_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     }

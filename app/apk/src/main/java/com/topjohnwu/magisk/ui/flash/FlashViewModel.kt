@@ -107,7 +107,7 @@ class FlashViewModel(private val savedState: SavedStateHandle) : BaseViewModel()
                         if (Info.isEmulator)
                             MagiskInstaller.Emulator(outItems, logItems).exec()
                         else
-                            MagiskInstaller.Direct(outItems, logItems).exec()
+                            MagiskInstaller.Direct(uri?.toString(), outItems, logItems).exec()
                     })
                 }
                 Const.Value.FLASH_INACTIVE_SLOT -> {

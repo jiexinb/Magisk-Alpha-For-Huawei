@@ -42,6 +42,14 @@
     <string name="install_start">Let\'s go</string>
     <string name="manager_download_install">Press to download and install</string>
     <string name="direct_install">Direct install (Recommended)</string>
+    <string name="select_partition_title">Select partition to patch</string>
+    <string name="select_partition_msg">For devices with special partitions such as Huawei, select an available root partition below.</string>
+    <string name="partition_scan_empty">No patchable partition detected. Use \"Patch firmware / image\" instead.</string>
+    <string name="partition_current_magisk">Current Magisk</string>
+    <string name="partition_label_ramdisk">ramdisk (Recommended)</string>
+    <string name="partition_label_recovery_ram">recovery_ram (Old devices)</string>
+    <string name="partition_label_legacy">%1$s (Old devices)</string>
+    <string name="partition_install">Start installation</string>
     <string name="install_inactive_slot">Install to inactive slot (After OTA)</string>
     <string name="install_inactive_slot_msg">Your device will be FORCED to boot to the current inactive slot after a reboot!\nOnly use this option after OTA is done.\nContinue?</string>
     <string name="setup_title">Additional setup</string>

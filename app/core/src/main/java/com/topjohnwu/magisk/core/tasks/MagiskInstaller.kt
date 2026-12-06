@@ -107,6 +107,17 @@ abstract class MagiskInstallImpl protected constructor(
         return findImage(Info.slot)
     }
 
+    // Use an explicitly chosen block device instead of auto detection
+    private fun useImage(path: String): Boolean {
+        if (path.isEmpty()) {
+            console.add("! No partition selected")
+            return false
+        }
+        targetImage = rootFS.getFile(path)
+        console.add("- Target image: $path")
+        return true
+    }
+
     private fun findSecondary(): Boolean {
         val slot = if (Info.slot == "_a") "_b" else "_a"
         console.add("- Target slot: $slot")
@@ -145,7 +156,7 @@ abstract class MagiskInstallImpl protected constructor(
             }
 
             // Extract scripts
-            for (script in listOf("util_functions.sh", "boot_patch.sh", "addon.d.sh")) {
+            for (script in listOf("util_functions.sh", "boot_patch.sh")) {
                 val dest = File(installDir, script)
                 context.assets.open(script).writeTo(dest)
             }
@@ -488,7 +499,9 @@ abstract class MagiskInstallImpl protected constructor(
     protected suspend fun patchFile(file: Uri, usbDeviceName: String? = null) =
         extractFiles() && processFile(file, usbDeviceName)
 
-    protected suspend fun direct() = findImage() && extractFiles() && patchBoot() && flashBoot()
+    protected suspend fun direct(partition: String? = null) =
+        (if (partition.isNullOrEmpty()) findImage() else useImage(partition)) &&
+        extractFiles() && patchBoot() && flashBoot()
 
     protected suspend fun secondSlot() =
         findSecondary() && extractFiles() && patchBoot() && flashBoot() && postOTA()
@@ -569,10 +582,11 @@ class MagiskInstaller {
     }
 
     class Direct(
+        private val partition: String? = null,
         console: MutableList<String>,
         logs: MutableList<String>
     ) : ConsoleInstaller(console, logs) {
-        override suspend fun operations() = direct()
+        override suspend fun operations() = direct(partition)
     }
 
     class Emulator(

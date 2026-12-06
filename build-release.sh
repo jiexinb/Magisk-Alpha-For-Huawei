@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Magisk Alpha (Huawei compat) 一键构建脚本
+# 输出: Magisk-Alpha-v31.1-huawei.apk
+# 用法: ./build-release.sh
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+say()  { printf '\033[1;32m[*]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
+die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*"; exit 1; }
+
+OUTPUT="Magisk-Alpha-v31.1-huawei.apk"
+
+# 构建配置（config.prop 被上游 .gitignore 忽略，此处显式写入，保证 clone 后版本/ABI 正确）
+cat > "$ROOT/config.prop" <<'EOF'
+abiList=arm64-v8a,armeabi-v7a
+version=0972f67d-alpha
+versionCode=31100
+EOF
+
+########################################
+# 1. 基础工具
+########################################
+say "检查 Python 3 ..."
+command -v python3 >/dev/null || die "未找到 python3，请先安装 Python 3.10+"
+PY_VER="$(python3 -c 'import sys; print(sys.version_info >= (3, 10))')"
+[ "$PY_VER" = "True" ] || die "Python 版本过低，需要 3.10+"
+
+########################################
+# 2. JDK 25（AGP 9.4.1 要求）
+########################################
+say "检查 JDK 25 ..."
+find_jdk25() {
+    if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/javac" ]; then
+        if "$JAVA_HOME/bin/javac" -version 2>&1 | grep -q 'javac 25'; then
+            echo "$JAVA_HOME"; return
+        fi
+    fi
+    if command -v javac >/dev/null && javac -version 2>&1 | grep -q 'javac 25'; then
+        dirname "$(dirname "$(readlink -f "$(command -v javac)")")"; return
+    fi
+    local c
+    for c in /root/jdk25/jdk-25 /opt/jdk-25 /usr/lib/jvm/java-25-openjdk-amd64 /usr/lib/jvm/java-25-openjdk; do
+        if [ -x "$c/bin/javac" ] && "$c/bin/javac" -version 2>&1 | grep -q 'javac 25'; then
+            echo "$c"; return
+        fi
+    done
+}
+JDK25="$(find_jdk25 || true)"
+if [ -z "$JDK25" ]; then
+    warn "未找到 JDK 25，尝试自动下载 Temurin JDK 25 ..."
+    JDK_ROOT="${JDK25_INSTALL_DIR:-$ROOT/.toolchain}"
+    mkdir -p "$JDK_ROOT"
+    if [ ! -x "$JDK_ROOT/jdk-25/bin/javac" ]; then
+        ARCH="$(uname -m)"
+        case "$ARCH" in
+            x86_64) JDK_ARCH=x64 ;;
+            aarch64) JDK_ARCH=aarch64 ;;
+            *) die "不支持的架构 $ARCH，请手动安装 JDK 25 并设置 JAVA_HOME" ;;
+        esac
+        JDK_URL="https://api.adoptium.net/v3/binary/latest/25/ga/linux/${JDK_ARCH}/jdk/hotspot/normal/eclipse"
+        curl -fL --retry 3 -o "$JDK_ROOT/jdk25.tar.gz" "$JDK_URL" \
+            || die "JDK 25 下载失败，请手动安装并设置 JAVA_HOME"
+        tar -xzf "$JDK_ROOT/jdk25.tar.gz" -C "$JDK_ROOT"
+        rm -f "$JDK_ROOT/jdk25.tar.gz"
+        JDK_DIR="$(find "$JDK_ROOT" -maxdepth 1 -type d -name 'jdk-25*' | head -1)"
+        [ -n "$JDK_DIR" ] && mv "$JDK_DIR" "$JDK_ROOT/jdk-25"
+    fi
+    JDK25="$JDK_ROOT/jdk-25"
+    [ -x "$JDK25/bin/javac" ] || die "JDK 25 安装失败"
+fi
+export JAVA_HOME="$JDK25"
+export PATH="$JAVA_HOME/bin:$PATH"
+say "JDK: $JAVA_HOME ($(javac -version 2>&1))"
+
+########################################
+# 3. Android SDK
+########################################
+say "检查 Android SDK ..."
+find_sdk() {
+    if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/platforms" ]; then echo "$ANDROID_HOME"; return; fi
+    if [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "$ANDROID_SDK_ROOT/platforms" ]; then echo "$ANDROID_SDK_ROOT"; return; fi
+    local c
+    for c in /root/android-sdk "$HOME/Android/Sdk" /opt/android-sdk /usr/local/android-sdk; do
+        [ -d "$c/platforms" ] && { echo "$c"; return; }
+    done
+}
+SDK="$(find_sdk || true)"
+[ -n "$SDK" ] || die "未找到 Android SDK，请安装 Android SDK 并设置 ANDROID_HOME（需 platform 37）"
+export ANDROID_HOME="$SDK"
+export ANDROID_SDK_ROOT="$SDK"
+say "SDK: $ANDROID_HOME"
+
+# 可选：若宿主网络需代理 CA，可通过 JAVA_TOOL_OPTIONS 注入，例如：
+#   export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=/path/to/cacerts -Djavax.net.ssl.trustStorePassword=changeit"
+# 脚本不会把任何本机证书路径写死进源码。
+
+########################################
+# 4. Magisk ONDK (r30.1) + 自带 Rust
+########################################
+if [ ! -f "$ANDROID_HOME/ndk/magisk/ONDK_VERSION" ] || \
+   [ "$(cat "$ANDROID_HOME/ndk/magisk/ONDK_VERSION" 2>/dev/null)" != "r30.1" ]; then
+    say "安装 Magisk ONDK r30.1 ..."
+    python3 build.py ndk || die "ONDK 安装失败"
+fi
+say "ONDK: $(cat "$ANDROID_HOME/ndk/magisk/ONDK_VERSION")"
+
+########################################
+# 5. 构建 release（native + app）
+########################################
+say "开始构建 release native binaries (仅 ARM64 / ARM32) ..."
+python3 build.py -r native || die "native 构建失败"
+say "开始构建 release APK ..."
+python3 build.py -r app || die "APK 构建失败"
+
+########################################
+# 6. 输出产物
+########################################
+APK="$ROOT/out/app-release.apk"
+[ -f "$APK" ] || die "构建完成但未找到 out/app-release.apk"
+
+# 体积优化：Gradle 产物 so 带调试符号（单个 libmagiskboot.so 约 3MB），
+# 这里先 llvm-strip 去掉符号表，再用最大压缩重打包，最后 zipalign + 重签名。
+# 注意：APK 已带 V2 签名，重打包后必须用同一 debug keystore 重签，否则签名失效。
+# 若缺少 llvm-strip/zipalign/apksigner/debug keystore，则跳过优化、输出原始 APK。
+ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign -type f 2>/dev/null | sort -V | tail -1)"
+APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -1)"
+LLVM_STRIP="$(find "$ANDROID_HOME/ndk" -path '*/llvm/prebuilt/*/bin/llvm-strip' -type f 2>/dev/null | head -1)"
+[ -n "$LLVM_STRIP" ] || LLVM_STRIP="$(command -v llvm-strip || true)"
+DEBUG_KS="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+
+if [ -n "$ZIPALIGN" ] && [ -n "$APKSIGNER" ] && [ -n "$LLVM_STRIP" ] && [ -f "$DEBUG_KS" ]; then
+    say "体积优化: llvm-strip + 最大压缩 + zipalign + apksigner 重签名 ..."
+    TMPDIR="$(mktemp -d)"
+    (cd "$TMPDIR" && unzip -q "$APK")
+    find "$TMPDIR/lib" -name '*.so' -type f -print0 2>/dev/null | \
+        xargs -0 -r "$LLVM_STRIP" --strip-unneeded 2>/dev/null || true
+    # 用 Python zipfile 强制对所有条目做 deflate 最大压缩（zip 命令默认不压缩 .so）
+    python3 - "$TMPDIR" "$APK" <<'PY'
+import sys, zipfile, pathlib
+root, src = pathlib.Path(sys.argv[1]), sys.argv[2]
+out = root / 'repacked.apk'
+with zipfile.ZipFile(src) as zin, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
+    for item in zin.infolist():
+        p = root / item.filename
+        data = p.read_bytes() if p.is_file() else zin.read(item.filename)
+        zout.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+PY
+    "$ZIPALIGN" -f -p 4 "$TMPDIR/repacked.apk" "$TMPDIR/aligned.apk"
+    "$APKSIGNER" sign \
+        --ks "$DEBUG_KS" --ks-pass pass:android --key-pass pass:android \
+        --out "$ROOT/$OUTPUT" "$TMPDIR/aligned.apk"
+    rm -rf "$TMPDIR"
+    "$APKSIGNER" verify "$ROOT/$OUTPUT" || die "重签名校验失败"
+    rm -f "$ROOT/$OUTPUT.idsig"
+else
+    warn "缺少 llvm-strip/zipalign/apksigner/debug keystore，跳过体积优化，输出原始 APK"
+    cp "$APK" "$ROOT/$OUTPUT"
+fi
+
+SIZE="$(du -h "$ROOT/$OUTPUT" | cut -f1)"
+say "完成: $ROOT/$OUTPUT ($SIZE)"
+sha256sum "$ROOT/$OUTPUT"

@@ -18,7 +18,8 @@ use std::ptr;
 use std::sync::atomic::Ordering;
 
 const NBPROP: &Utf8CStr = cstr!("ro.dalvik.vm.native.bridge");
-const ZYGISKLDR: &str = "libzygisk.so";
+// Magisk Alpha: disguise Zygisk native bridge as Android heap profiler client
+const ZYGISKLDR: &str = "heapprofd_client.so";
 const UNMOUNT_MASK: u32 =
     ZygiskStateFlags::ProcessOnDenyList.repr | ZygiskStateFlags::DenyListEnforced.repr;
 

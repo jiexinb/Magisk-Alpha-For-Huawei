@@ -59,10 +59,15 @@ data class Release(
     @param:Json(name = "created_at") val createdTime: Instant,
 ) {
     val versionCode: Int get() {
+        // Support both official numeric tags (v31.1 -> 31100) and this
+        // Huawei build's suffixed tags (v31.1-alpha-huawei -> 31100).
         return if (tag[0] == 'v') {
-            (tag.drop(1).toFloat() * 1000).toInt()
+            val numeric = tag.drop(1).takeWhile { it.isDigit() || it == '.' }
+            val ver = numeric.trimEnd('.')
+            val normalized = if (ver.count { it == '.' } == 0) "$ver.0" else ver
+            runCatching { (normalized.toFloat() * 1000).toInt() }.getOrDefault(0)
         } else {
-            tag.drop(7).toInt()
+            tag.drop(7).toIntOrNull() ?: 0
         }
     }
 }

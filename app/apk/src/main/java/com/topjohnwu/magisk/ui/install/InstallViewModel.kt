@@ -11,6 +11,7 @@ import com.topjohnwu.magisk.core.repository.FirmwareCrawler
 import com.topjohnwu.magisk.core.repository.NetworkService
 import com.topjohnwu.magisk.core.utils.UsbBlockDevice
 import com.topjohnwu.magisk.ui.navigation.Route
+import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,8 @@ class InstallViewModel(
 
     enum class Method { NONE, PATCH, DIRECT, INACTIVE_SLOT }
 
+    data class BootPartition(val label: String, val path: String, val isPatched: Boolean = false)
+
     data class UiState(
         val method: Method = Method.NONE,
         val notes: String = "",
@@ -37,6 +40,10 @@ class InstallViewModel(
         val showSecondSlotWarning: Boolean = false,
         val showPatchDialog: Boolean = false,
         val candidate: FirmwareCrawler.Candidate? = null,
+        val bootPartitions: List<BootPartition> = emptyList(),
+        val selectedPartition: BootPartition? = null,
+        val showPartitionDialog: Boolean = false,
+        val partitionScanDone: Boolean = false,
     )
 
     val isRooted get() = Info.isRooted
@@ -90,8 +97,63 @@ class InstallViewModel(
             Method.INACTIVE_SLOT -> {
                 _uiState.update { it.copy(showSecondSlotWarning = true) }
             }
+            Method.DIRECT -> {
+                // Show the dialog immediately with a "scanning" state so the tap
+                // feels instant; fill the real partition list asynchronously.
+                _uiState.update {
+                    it.copy(
+                        bootPartitions = emptyList(),
+                        selectedPartition = null,
+                        partitionScanDone = false,
+                        showPartitionDialog = true
+                    )
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val partitions = detectBootPartitions()
+                    // Default to the partition that already holds Magisk; if none is
+                    // patched, fall back to the first (highest priority) partition.
+                    val default = partitions.firstOrNull { it.isPatched } ?: partitions.firstOrNull()
+                    _uiState.update {
+                        it.copy(
+                            bootPartitions = partitions,
+                            selectedPartition = default,
+                            partitionScanDone = true
+                        )
+                    }
+                }
+            }
             else -> {}
         }
+    }
+
+    private fun detectBootPartitions(): List<BootPartition> {
+        return try {
+            Shell.cmd("find_boot_partitions ${Info.slot}").exec().out
+                .mapNotNull { line ->
+                    val parts = line.split("|", limit = 3)
+                    if (parts.size == 3 && parts[1].isNotBlank()) {
+                        BootPartition(parts[0], parts[1], parts[2] == "1")
+                    } else null
+                }
+                .distinctBy { it.path }
+        } catch (e: Exception) {
+            Timber.e(e)
+            emptyList()
+        }
+    }
+
+    fun selectPartition(partition: BootPartition) {
+        _uiState.update {
+            it.copy(
+                selectedPartition = partition,
+                showPartitionDialog = false
+            )
+        }
+        install()
+    }
+
+    fun onPartitionDialogDismissed() {
+        _uiState.update { it.copy(showPartitionDialog = false) }
     }
 
     fun onSecondSlotWarningConsumed() {
@@ -128,7 +190,8 @@ class InstallViewModel(
                 usbDevice = _uiState.value.usbDevice
             ))
             Method.DIRECT -> navigateTo(Route.Flash(
-                action = Const.Value.FLASH_MAGISK
+                action = Const.Value.FLASH_MAGISK,
+                additionalData = _uiState.value.selectedPartition?.path
             ))
             Method.INACTIVE_SLOT -> navigateTo(Route.Flash(
                 action = Const.Value.FLASH_INACTIVE_SLOT

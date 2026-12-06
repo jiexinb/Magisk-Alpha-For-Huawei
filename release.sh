@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# release.sh — 构建并打标签，供 App 检查更新获取新版本
+#
+# 流程：build-release.sh 构建 APK → 生成 release notes → 打 tag →
+#       输出 APK 与说明，供手动/自动化上传到 GitHub Release。
+#
+# 用法：
+#   ./release.sh                       # 使用 config.prop 中的版本
+#   TAG=v31.2-alpha-huawei ./release.sh  # 指定 tag
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+say()  { printf '\033[1;32m[*]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
+die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*"; exit 1; }
+
+APK_NAME="Magisk-Alpha-v31.1-huawei.apk"
+VERSION_NAME="$(grep -E '^version=' config.prop | head -1 | cut -d= -f2)"
+VERSION_CODE="$(grep -E '^versionCode=' app/gradle.properties | head -1 | cut -d= -f2)"
+[ -n "$VERSION_NAME" ] || die "无法从 config.prop 读取 version"
+[ -n "$VERSION_CODE" ] || die "无法从 gradle.properties 读取 versionCode"
+
+# tag 必须形如 v<数字>.<数字>...，App 才能解析 versionCode
+TAG="${TAG:-v31.1-alpha-huawei}"
+if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+ ]]; then
+    die "tag 必须以 v<数字>.<数字> 开头（当前: $TAG），否则 App 无法解析版本号"
+fi
+say "版本: $VERSION_NAME ($VERSION_CODE)  tag: $TAG"
+
+# 1. 构建
+say "调用 build-release.sh ..."
+./build-release.sh || die "构建失败"
+[ -f "$ROOT/$APK_NAME" ] || die "构建产物缺失: $APK_NAME"
+
+# 2. 生成 release notes（App 更新时会显示）
+NOTES="release-notes.md"
+cat > "$NOTES" <<EOF
+# Magisk Alpha $VERSION_NAME — 华为/麒麟专用版
+
+## 本版本
+- sepolicy 双保险（LD_PRELOAD + selinuxfs 劫持），修复华为/麒麟 28.1 之后不可用
+- ramdisk / rec_ramdisk 优先识别，适配内核与 ramdisk 分离设备
+- 直接安装分区选择弹窗，默认选中已修补分区
+- 移除 su 签名/客户端校验，避免"不认 su"
+- 保留 Alpha 行为：Zygisk 伪装 heapprofd_client.so、无 addon.d
+- 仅 ARM64 / ARM32，体积约 5.8 MB
+
+版本: \`$VERSION_NAME\`  code: \`$VERSION_CODE\`
+
+## 安装
+直接安装本 APK；若要刷入，请在 App 内选择 ramdisk 分区修补后刷入。
+详情见仓库 README。
+EOF
+say "已生成 $NOTES"
+
+# 3. 校验和
+sha256sum "$APK_NAME" > "$APK_NAME.sha256"
+cat "$APK_NAME.sha256"
+
+# 4. 打 tag（若不存在）
+if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+    warn "tag $TAG 已存在，跳过打 tag"
+else
+    git tag -a "$TAG" -m "Magisk Alpha $VERSION_NAME for Huawei/Kirin"
+    say "已打 tag: $TAG"
+fi
+
+say "完成。请上传以下文件到 GitHub Release（tag: $TAG）："
+say "  - $APK_NAME"
+say "  - $NOTES（作为 release body）"
+say "  - $APK_NAME.sha256（可选）"

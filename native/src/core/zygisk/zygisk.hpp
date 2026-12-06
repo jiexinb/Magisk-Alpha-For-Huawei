@@ -3,7 +3,8 @@
 #include <jni.h>
 #include <core.hpp>
 
-#define ZYGISKLDR       "libzygisk.so"
+// Magisk Alpha: disguise Zygisk native bridge as Android heap profiler client
+#define ZYGISKLDR       "heapprofd_client.so"
 #define NBPROP          "ro.dalvik.vm.native.bridge"
 
 #if defined(__LP64__)
