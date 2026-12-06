@@ -62,7 +62,7 @@ See [`RELEASE.md`](RELEASE.md) for details and [`修改说明.md`](修改说明.
 
 ## 获取更新 / Getting updates
 
-**软件更新（App）**：App 的“检查更新”已指向本仓库的 [Releases](https://github.com/jiexinb/Magisk-Alpha-For-Huawei/releases)。当发布新版本（tag 形如 `v31.1-alpha-huawei`）后，App 内点击“检查更新”即可看到并下载新 APK。发布新版请用 `release.sh`，它会自动打 tag 并生成 release notes / 校验和。
+**软件更新（App）**：App 的“检查更新”已指向本仓库的 [Releases](https://github.com/jiexinb/Magisk-Alpha-For-Huawei/releases)。当发布新版本（tag 形如 `v31.1-alpha-huawei`）后，App 内点击“检查更新”即可看到并下载新 APK。发布新版请用 `publish-release.sh`，它会自动打 tag 并生成 release notes / 校验和。
 
 **源码更新**：运行 `update-source.sh`，从上游 `vvb2060/Magisk` 拉取最新代码，并把本仓库的华为适配定制补丁重新套用，从而在不丢失定制的前提下获得上游更新。
 
@@ -72,7 +72,7 @@ DRY_RUN=1 ./update-source.sh    # 仅预览
 ./release.sh                    # 构建 + 打 tag + 生成 release notes
 ```
 
-**App updates**: the in-app "Check for updates" now points to this repository's [Releases](https://github.com/jiexinb/Magisk-Alpha-For-Huawei/releases). Once a new version is published (tag like `v31.1-alpha-huawei`), tap "Check for updates" in the app to see and download the new APK. Use `release.sh` to publish — it tags the commit and generates release notes / checksums.
+**App updates**: the in-app "Check for updates" now points to this repository's [Releases](https://github.com/jiexinb/Magisk-Alpha-For-Huawei/releases). Once a new version is published (tag like `v31.1-alpha-huawei`), tap "Check for updates" in the app to see and download the new APK. Use `publish-release.sh` to publish — it tags the commit and generates release notes / checksums.
 
 **Source updates**: run `update-source.sh` to pull the latest upstream `vvb2060/Magisk` and re-apply this repository's Huawei-specific patch, so you get upstream changes without losing the customization.
 
