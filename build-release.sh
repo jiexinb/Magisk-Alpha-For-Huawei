@@ -16,7 +16,7 @@ OUTPUT="Magisk-Alpha-v31.1-huawei.apk"
 # 构建配置（config.prop 被上游 .gitignore 忽略，此处显式写入，保证 clone 后版本/ABI 正确）
 cat > "$ROOT/config.prop" <<'EOF'
 abiList=arm64-v8a,armeabi-v7a
-version=0972f67d-alpha
+version=0972f67d-alpha-hw
 versionCode=31100
 EOF
 

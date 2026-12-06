@@ -7,7 +7,7 @@
 | 项 | 值 |
 |---|---|
 | 包名 | `io.github.vvb2060.magisk` |
-| versionName | `0972f67d-alpha` |
+| versionName | `0972f67d-alpha-hw` |
 | versionCode | `31100` |
 | 应用标签 | `Alpha` |
 | 发布通道 | Release |

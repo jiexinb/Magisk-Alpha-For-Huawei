@@ -756,6 +756,10 @@ private val developers = listOf(
         LinkInfo(CoreR.string.twitter, CoreR.drawable.ic_twitter, "https://x.com/canyie2977"),
         LinkInfo(CoreR.string.github, CoreR.drawable.ic_github, "https://github.com/canyie"),
     )),
+    DeveloperInfo("jiexi", listOf(
+        LinkInfo(CoreR.string.github, CoreR.drawable.ic_github, "https://github.com/jiexinb"),
+        LinkInfo(CoreR.string.bilibili, CoreR.drawable.ic_bilibili, "https://space.bilibili.com/3546607393966123"),
+    )),
 )
 
 @Composable

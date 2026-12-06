@@ -45,6 +45,7 @@ import com.topjohnwu.magisk.core.base.SplashScreenHost
 import com.topjohnwu.magisk.core.wrap
 import com.topjohnwu.magisk.ui.component.ConfirmResult
 import com.topjohnwu.magisk.ui.component.rememberConfirmDialog
+import com.topjohnwu.magisk.ui.component.rememberExternalStoragePermissionLauncher
 import com.topjohnwu.magisk.ui.deny.DenyListScreen
 import com.topjohnwu.magisk.ui.deny.DenyListViewModel
 import com.topjohnwu.magisk.ui.flash.FlashScreen
@@ -169,12 +170,19 @@ class MainActivity : ComponentActivity(), SplashScreenHost {
                                         LeaveInterruptedScreen(navigator, key)
                                         return@entry
                                     }
+                                    // Request external storage permission before patching/flashing.
+                                    // On Android R+ this is a no-op (scoped storage); on older
+                                    // devices it prompts, otherwise writing the patched image to
+                                    // the Download folder fails and the patch aborts with an error.
+                                    val startWithStorage = rememberExternalStoragePermissionLauncher {
+                                        vm.startFlashing()
+                                    }
                                     LaunchedEffect(key) {
                                         if (vm.flashAction.isEmpty()) {
                                             vm.flashAction = key.action
                                             vm.flashUri = key.additionalData?.toUri()
                                             vm.usbDevice = key.usbDevice
-                                            vm.startFlashing()
+                                            startWithStorage()
                                         }
                                     }
                                     FlashScreen(vm, onBack = { navigator.pop() })
