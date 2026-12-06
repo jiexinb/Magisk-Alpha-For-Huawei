@@ -165,16 +165,49 @@ if [ -n "$ZIPALIGN" ] && [ -n "$APKSIGNER" ] && [ -n "$LLVM_STRIP" ]; then
     (cd "$TMPDIR" && unzip -q "$APK")
     find "$TMPDIR/lib" -name '*.so' -type f -print0 2>/dev/null | \
         xargs -0 -r "$LLVM_STRIP" --strip-unneeded 2>/dev/null || true
-    # 用 Python zipfile 强制对所有条目做 deflate 最大压缩（zip 命令默认不压缩 .so）
+    # zopfli 无损重压缩（相同 deflate 格式，解压性能不变，体积比 zlib-9 更小）；
+    # baseline.prof/profm 必须保持 STORED（AOT 直接读取，压缩会损害启动性能）。
     python3 - "$TMPDIR" "$APK" <<'PY'
-import sys, zipfile, pathlib
-root, src = pathlib.Path(sys.argv[1]), sys.argv[2]
+import sys, zipfile, pathlib, struct, zlib
+try:
+    from zopfli.zlib import compress as _zopfli
+except ImportError:
+    _zopfli = None
+root, src = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 out = root / 'repacked.apk'
-with zipfile.ZipFile(src) as zin, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
-    for item in zin.infolist():
-        p = root / item.filename
-        data = p.read_bytes() if p.is_file() else zin.read(item.filename)
-        zout.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+STORED = {'assets/dexopt/baseline.prof', 'assets/dexopt/baseline.profm'}
+
+def deflate(data):
+    if _zopfli is not None:
+        return _zopfli(data, numiterations=10)[2:-4]   # strip zlib hdr/adler -> raw deflate
+    return zlib.compress(data, 9)[2:-4]
+
+zin = zipfile.ZipFile(src)
+fh = open(out, 'wb'); central = []; offset = 0
+# 先用解压后的目录树数据覆盖 zip 内条目（so 已 llvm-strip）
+for item in zin.infolist():
+    p = root / item.filename
+    data = p.read_bytes() if p.is_file() else zin.read(item.filename)
+    name = item.filename.encode('utf-8')
+    crc = zlib.crc32(data) & 0xffffffff
+    if item.filename in STORED:
+        method, comp = 0, data
+    else:
+        method, comp = 8, deflate(data)
+    lfh = struct.pack('<IHHHHHIIIHH', 0x04034b50, item.extract_version, item.flag_bits,
+                      method, item.date_time[4], item.date_time[5], crc,
+                      len(comp), len(data), len(name), 0)
+    fh.write(lfh); fh.write(name); fh.write(comp)
+    cdh = struct.pack('<IHHHHHHIIIHHHHHII', 0x02014b50, item.create_version, item.extract_version,
+                      item.flag_bits, method, item.date_time[4], item.date_time[5], crc,
+                      len(comp), len(data), len(name), 0, 0, 0, 0, item.external_attr, offset)
+    central.append((name, cdh)); offset += len(lfh) + len(name) + len(comp)
+cd_start = offset
+for name, cdh in central:
+    fh.write(cdh); fh.write(name)
+cd_size = sum(len(cdh) + len(name) for name, cdh in central)
+fh.write(struct.pack('<IHHHHIIH', 0x06054b50, 0, 0, len(central), len(central), cd_size, cd_start, 0))
+fh.close()
 PY
     "$ZIPALIGN" -f -p 4 "$TMPDIR/repacked.apk" "$TMPDIR/aligned.apk"
     sign_apk "$TMPDIR/aligned.apk" "$ROOT/$OUTPUT"
