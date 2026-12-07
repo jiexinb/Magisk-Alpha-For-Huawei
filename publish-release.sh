@@ -5,8 +5,8 @@
 #       输出 APK 与说明，供手动/自动化上传到 GitHub Release。
 #
 # 用法：
-#   ./release.sh                       # 使用 config.prop 中的版本
-#   TAG=v31.2-alpha-huawei ./release.sh  # 指定 tag
+#   ./publish-release.sh                       # 使用 config.prop 中的版本
+#   TAG=v0972f67d-alpha-hw ./publish-release.sh  # 指定 tag
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -22,10 +22,12 @@ VERSION_CODE="$(grep -E '^versionCode=' app/gradle.properties | head -1 | cut -d
 [ -n "$VERSION_NAME" ] || die "无法从 config.prop 读取 version"
 [ -n "$VERSION_CODE" ] || die "无法从 gradle.properties 读取 versionCode"
 
-# tag 必须形如 v<数字>.<数字>...，App 才能解析 versionCode
-TAG="${TAG:-v31.1-alpha-huawei}"
-if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+ ]]; then
-    die "tag 必须以 v<数字>.<数字> 开头（当前: $TAG），否则 App 无法解析版本号"
+# tag 必须与 APK versionName 一致（App 检查更新时显示的正是 tag 去掉前导 v）。
+# 本机构建 versionName 形如 0972f67d-alpha-hw，故 tag = v0972f67d-alpha-hw。
+# App 已识别此类 commit-hash tag 并映射到固定 versionCode（见 UpdateInfo.kt）。
+TAG="${TAG:-v${VERSION_NAME}}"
+if ! [[ "$TAG" =~ ^v[0-9a-f]{6,}-alpha-hw.*$ ]]; then
+    die "tag 必须为 v<versionName>（当前期望: v${VERSION_NAME}），否则 App 显示版本与 APK 不一致"
 fi
 say "版本: $VERSION_NAME ($VERSION_CODE)  tag: $TAG"
 

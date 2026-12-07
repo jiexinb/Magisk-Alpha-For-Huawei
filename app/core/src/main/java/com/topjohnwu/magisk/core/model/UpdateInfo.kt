@@ -59,8 +59,12 @@ data class Release(
     @param:Json(name = "created_at") val createdTime: Instant,
 ) {
     val versionCode: Int get() {
-        // Support both official numeric tags (v31.1 -> 31100) and this
-        // Huawei build's suffixed tags (v31.1-alpha-huawei -> 31100).
+        // Alpha Huawei builds use a commit-hash tag that mirrors the APK versionName,
+        // e.g. v0972f67d-alpha-hw. This is NOT a semantic version: parsing "0972" as a
+        // number would wrongly yield 972000 and trigger a false "update available"
+        // prompt. Map such tags to the build's fixed versionCode, which must stay in
+        // sync with config.prop / gradle.properties (magisk.versionCode).
+        if (HASH_TAG.matches(tag)) return HUAWEI_VERSION_CODE
         return if (tag[0] == 'v') {
             val numeric = tag.drop(1).takeWhile { it.isDigit() || it == '.' }
             val ver = numeric.trimEnd('.')
@@ -69,5 +73,12 @@ data class Release(
         } else {
             tag.drop(7).toIntOrNull() ?: 0
         }
+    }
+
+    companion object {
+        // Keep in sync with config.prop `versionCode` and gradle.properties `magisk.versionCode`.
+        const val HUAWEI_VERSION_CODE = 31100
+        // v<commit-hash>-alpha-hw (e.g. v0972f67d-alpha-hw); also matches -alpha-huawei.
+        private val HASH_TAG = Regex("^v[0-9a-f]{6,}-alpha-hw.*$")
     }
 }
