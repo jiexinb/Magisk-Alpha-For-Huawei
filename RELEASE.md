@@ -1,4 +1,4 @@
-# Magisk Alpha v31.1 — 华为/麒麟适配版
+# Magisk Alpha 0972f67d-alpha-hw — 华为/麒麟适配版
 
 基于 `vvb2060/Magisk` v31.1（上游 commit `0972f67d`）源码二次构建，专为华为/麒麟等内核与 ramdisk 分离的设备适配。
 
