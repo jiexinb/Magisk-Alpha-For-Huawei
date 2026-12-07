@@ -42,17 +42,25 @@ cat > "$NOTES" <<EOF
 # Magisk Alpha $VERSION_NAME — 华为/麒麟专用版
 
 ## 本版本
+
+**Zygisk 保持上游原版实现**
+- Zygisk 开关与模块加载逻辑完全沿用上游 Alpha 源码标准行为，能开能关，不做额外干预
+- 设置中开启内置 Zygisk 即按原版方式正常加载 Zygisk 模块（如 LSPosed），关闭则不加载
+- 使用第三方 Zygisk（如 ZygiskNext）时请在设置中关闭内置 Zygisk，二者二选一，避免双重注入导致环境异常
+
+**既有修复**
 - sepolicy 双保险（LD_PRELOAD + selinuxfs 劫持），修复华为/麒麟 28.1 之后不可用
 - ramdisk / rec_ramdisk 优先识别，适配内核与 ramdisk 分离设备
 - 直接安装分区选择弹窗，默认选中已修补分区
 - 移除 su 签名/客户端校验，避免"不认 su"
-- 保留 Alpha 行为：Zygisk 伪装 heapprofd_client.so、无 addon.d
+- 保留 Alpha 行为：内置 Zygisk 伪装 heapprofd_client.so、无 addon.d
 - 仅 ARM64 / ARM32，体积约 5.8 MB
 
 版本: \`$VERSION_NAME\`  code: \`$VERSION_CODE\`
 
 ## 安装
 直接安装本 APK；若要刷入，请在 App 内选择 ramdisk 分区修补后刷入。
+使用第三方 Zygisk 时请在设置中关闭内置 Zygisk；两者二选一，不要同时开启。
 详情见仓库 README。
 EOF
 say "已生成 $NOTES"

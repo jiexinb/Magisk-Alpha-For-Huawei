@@ -44,17 +44,7 @@ object Info {
         private set
     var isVendorBoot = false
         private set
-    // Magisk Alpha / Huawei fix:
-    // The ZYGISK_ENABLED env var is only set when the Magisk app process itself gets
-    // injected by Zygisk. On Huawei/Kirin devices (and when a third-party Zygisk loader
-    // is installed) the app process is frequently NOT injected, so the env var is absent
-    // even though the built-in Zygisk is running and has already claimed the native
-    // bridge. Mirror the authoritative native bridge state here so the UI never reports
-    // "disabled" while Zygisk is actually active, and users can reliably switch it off
-    // to let a third-party Zygisk take over.
-    @JvmField val isZygiskEnabled =
-        System.getenv("ZYGISK_ENABLED") == "1" ||
-        getProperty("ro.dalvik.vm.native.bridge", "0").contains("heapprofd_client")
+    @JvmField val isZygiskEnabled = System.getenv("ZYGISK_ENABLED") == "1"
     @JvmStatic val isFDE get() = crypto == "block"
     @JvmStatic var ramdisk = false
         private set

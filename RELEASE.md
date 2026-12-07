@@ -12,7 +12,7 @@
 | 应用标签 | `Alpha` |
 | 发布通道 | Release |
 | 支持 ABI | `arm64-v8a`、`armeabi-v7a`（已移除 x86 / x86_64） |
-| 签名 | Android Debug（源码未配置正式 keystore） |
+| 签名 | platform 密钥，Alpha 官方 V2-only 方案（v1/v3/v4 关闭） |
 
 ## 核心修复
 
@@ -20,15 +20,13 @@
 2. **ramdisk 优先识别**：修补与刷写时按 `ramdisk` → `rec_ramdisk/recovery_ram*` → `init_boot` → `boot` 顺序探测；分区列表扩展 9 类可刷分区，自动移除设备上不存在的分区。
 3. **直接安装分区选择弹窗**：点击“直接安装”立即弹窗，后台异步扫描；默认选中已带 Magisk 的分区；弹窗文案支持简繁中英。
 4. **移除 su 签名校验**：关闭 `check-signature`、`check-client`、`su-check-db` 三个 feature，删除证书校验逻辑，避免“不认 su”。
-5. **保留 Alpha 原生行为**：Zygisk 伪装为 `heapprofd_client.so`；无 addon.d；不主动申请通知权限；还原后删除备份。
+5. **Zygisk 保持上游原版实现**：Zygisk 的开关与模块加载逻辑完全沿用上游 Alpha 源码的标准行为，能开能关，不做额外干预。在设置中开启内置 Zygisk 即按原版方式加载 Zygisk 模块，关闭则不加载；如需使用第三方 Zygisk（如 ZygiskNext）请在设置中关闭内置 Zygisk，二者二选一，避免双重注入导致环境异常。内置 Zygisk 伪装为 `heapprofd_client.so`；无 addon.d；不主动申请通知权限；还原后删除备份。
 
 ## 交付内容
 
-- `Magisk-Alpha/`：完整源码（含全部修改与一键构建脚本 `build-release.sh`）
 - `Magisk-Alpha-0972f67d-alpha-hw.apk`：Release APK
-- `huawei-compat.patch`：核心修复补丁（可 `git apply`）
-- `修改说明.md`：详细改动说明
-- `RELEASE.md`：本说明
+- `Magisk-Alpha-v31.1-source.tar.gz`：完整源码包
+- `README.md`：中英双语说明
 
 ## 一键构建
 
@@ -41,7 +39,7 @@ cd Magisk-Alpha
 
 脚本自动完成：工具链探测与缺失组件安装 → ONDK 自检 → native release 构建 → APK release 构建 → 输出 `Magisk-Alpha-0972f67d-alpha-hw.apk`。
 
-产物体积约 5.8 MB。脚本内置体积优化：`llvm-strip` 去除 so 调试符号 → 最大压缩重打包 → `zipalign` 对齐 → `apksigner` 用同一 debug keystore 重签（V3 签名完整）。缺少任一工具时自动跳过优化，直接输出原始可安装 APK。
+产物体积约 5.8 MB。脚本内置体积优化：`llvm-strip` 去除 so 调试符号 → 最大压缩重打包（baseline.prof/profm 保持 STORED） → 4K `zipalign` 对齐 → `apksigner` 用仓库内 platform 密钥按 Alpha 官方 V2-only 方案重签。缺少任一优化工具时自动降级为仅重签名，仍输出可安装 APK。
 
 ## 校验
 
