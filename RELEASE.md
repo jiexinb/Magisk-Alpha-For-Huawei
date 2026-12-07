@@ -25,7 +25,7 @@
 ## 交付内容
 
 - `Magisk-Alpha/`：完整源码（含全部修改与一键构建脚本 `build-release.sh`）
-- `Magisk-Alpha-v31.1-huawei.apk`：Release APK
+- `Magisk-Alpha-0972f67d-alpha-hw.apk`：Release APK
 - `huawei-compat.patch`：核心修复补丁（可 `git apply`）
 - `修改说明.md`：详细改动说明
 - `RELEASE.md`：本说明
@@ -39,13 +39,13 @@ cd Magisk-Alpha
 ./build-release.sh
 ```
 
-脚本自动完成：工具链探测与缺失组件安装 → ONDK 自检 → native release 构建 → APK release 构建 → 输出 `Magisk-Alpha-v31.1-huawei.apk`。
+脚本自动完成：工具链探测与缺失组件安装 → ONDK 自检 → native release 构建 → APK release 构建 → 输出 `Magisk-Alpha-0972f67d-alpha-hw.apk`。
 
 产物体积约 5.8 MB。脚本内置体积优化：`llvm-strip` 去除 so 调试符号 → 最大压缩重打包 → `zipalign` 对齐 → `apksigner` 用同一 debug keystore 重签（V3 签名完整）。缺少任一工具时自动跳过优化，直接输出原始可安装 APK。
 
 ## 校验
 
 ```bash
-sha256sum Magisk-Alpha-v31.1-huawei.apk
-apksigner verify --print-certs Magisk-Alpha-v31.1-huawei.apk
+sha256sum Magisk-Alpha-0972f67d-alpha-hw.apk
+apksigner verify --print-certs Magisk-Alpha-0972f67d-alpha-hw.apk
 ```

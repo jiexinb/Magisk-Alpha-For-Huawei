@@ -16,7 +16,7 @@ say()  { printf '\033[1;32m[*]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*"; exit 1; }
 
-APK_NAME="Magisk-Alpha-v31.1-huawei.apk"
+APK_NAME="Magisk-Alpha-0972f67d-alpha-hw.apk"
 VERSION_NAME="$(grep -E '^version=' config.prop | head -1 | cut -d= -f2)"
 VERSION_CODE="$(grep -E '^versionCode=' app/gradle.properties | head -1 | cut -d= -f2)"
 [ -n "$VERSION_NAME" ] || die "无法从 config.prop 读取 version"

@@ -47,9 +47,9 @@ See [topjohnwu/Magisk#9950](https://github.com/topjohnwu/Magisk/issues/9950).
 
 ## 一键构建 / One-click build
 
-需要 Linux、Python 3.10+、JDK 25、Android SDK（platform 37）和网络（首次需下载 ONDK）。脚本会自动探测工具链、安装缺失组件，输出 `Magisk-Alpha-v31.1-huawei.apk`。
+需要 Linux、Python 3.10+、JDK 25、Android SDK（platform 37）和网络（首次需下载 ONDK）。脚本会自动探测工具链、安装缺失组件，输出 `Magisk-Alpha-0972f67d-alpha-hw.apk`。
 
-Requires Linux, Python 3.10+, JDK 25, Android SDK (platform 37) and network access (ONDK is downloaded on first run). The script auto-detects the toolchain, installs missing components, and produces `Magisk-Alpha-v31.1-huawei.apk`.
+Requires Linux, Python 3.10+, JDK 25, Android SDK (platform 37) and network access (ONDK is downloaded on first run). The script auto-detects the toolchain, installs missing components, and produces `Magisk-Alpha-0972f67d-alpha-hw.apk`.
 
 ```bash
 ./build-release.sh

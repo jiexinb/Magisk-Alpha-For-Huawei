@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Magisk Alpha (Huawei compat) 一键构建脚本
-# 输出: Magisk-Alpha-v31.1-huawei.apk
+# 输出: Magisk-Alpha-0972f67d-alpha-hw.apk
 # 用法: ./build-release.sh
 set -euo pipefail
 
@@ -11,7 +11,7 @@ say()  { printf '\033[1;32m[*]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*"; exit 1; }
 
-OUTPUT="Magisk-Alpha-v31.1-huawei.apk"
+OUTPUT="Magisk-Alpha-0972f67d-alpha-hw.apk"
 
 # 构建配置（config.prop 被上游 .gitignore 忽略，此处显式写入，保证 clone 后版本/ABI 正确）
 cat > "$ROOT/config.prop" <<'EOF'
