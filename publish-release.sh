@@ -56,7 +56,7 @@ cat > "$NOTES" <<EOF
 - sepolicy 双保险（LD_PRELOAD + selinuxfs 劫持），修复华为/麒麟 28.1 之后不可用
 - ramdisk / rec_ramdisk 优先识别，适配内核与 ramdisk 分离设备
 - 直接安装分区选择弹窗，默认选中已修补分区
-- 移除 su 签名/客户端校验，避免"不认 su"
+- Root 授权恢复白名单模式（原版 Alpha）：未授权应用拿不到 root，需先在 App「超级用户」里授权
 - 保留 Alpha 行为：内置 Zygisk 伪装 heapprofd_client.so、无 addon.d
 
 **分架构发布（减小体积）**
