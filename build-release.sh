@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Magisk Alpha (Huawei compat) 一键构建脚本
-# 输出: Magisk-Alpha-0972f67d-alpha-hw.apk
-# 用法: ./build-release.sh
+# 输出:
+#   ./build-release.sh            -> 双 ABI 统一包 Magisk-Alpha-0972f67d-alpha-hw.apk
+#   ./build-release.sh arm64      -> Magisk-Alpha-0972f67d-alpha-hw-arm64.apk (仅 arm64-v8a)
+#   ./build-release.sh arm32      -> Magisk-Alpha-0972f67d-alpha-hw-arm32.apk (仅 armeabi-v7a)
+# 分 ABI 构建用于减小单包体积；App 会按设备架构自动选择对应 asset。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -11,11 +14,28 @@ say()  { printf '\033[1;32m[*]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*"; exit 1; }
 
-OUTPUT="Magisk-Alpha-0972f67d-alpha-hw.apk"
+# 目标 ABI：默认双 ABI；可传 arm64 / arm32 生成单架构包
+ABI_TARGET="${1:-all}"
+case "$ABI_TARGET" in
+    all|both|universal)
+        ABI_LIST="arm64-v8a,armeabi-v7a"
+        OUTPUT="Magisk-Alpha-0972f67d-alpha-hw.apk"
+        ;;
+    arm64|arm64-v8a|aarch64)
+        ABI_LIST="arm64-v8a"
+        OUTPUT="Magisk-Alpha-0972f67d-alpha-hw-arm64.apk"
+        ;;
+    arm32|armv7|armeabi-v7a)
+        ABI_LIST="armeabi-v7a"
+        OUTPUT="Magisk-Alpha-0972f67d-alpha-hw-arm32.apk"
+        ;;
+    *) die "未知 ABI 目标: $ABI_TARGET（可选: all / arm64 / arm32）" ;;
+esac
+say "构建目标: $ABI_TARGET → $OUTPUT (abiList=$ABI_LIST)"
 
 # 构建配置（config.prop 被上游 .gitignore 忽略，此处显式写入，保证 clone 后版本/ABI 正确）
-cat > "$ROOT/config.prop" <<'EOF'
-abiList=arm64-v8a,armeabi-v7a
+cat > "$ROOT/config.prop" <<EOF
+abiList=$ABI_LIST
 version=0972f67d-alpha-hw
 versionCode=31100
 EOF

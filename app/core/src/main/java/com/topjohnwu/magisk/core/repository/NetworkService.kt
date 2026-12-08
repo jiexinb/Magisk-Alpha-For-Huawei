@@ -69,32 +69,54 @@ class NetworkService(
         }
     }
 
-    private inline fun Release?.asInfo(
-        selector: (ReleaseAssets) -> Boolean = {
-            // Default selector picks the non-debug APK
-            it.name.run { endsWith(".apk") && !contains("debug") }
-        }): UpdateInfo {
+    private fun Release?.asInfo(
+        selector: (ReleaseAssets) -> Boolean = { pickApkAsset(it) }): UpdateInfo {
         return if (this == null) UpdateInfo()
         else if (tag[0] == 'v') asPublicInfo(selector)
         else asCanaryInfo(selector)
     }
 
-    private inline fun Release.asPublicInfo(selector: (ReleaseAssets) -> Boolean): UpdateInfo {
+    // Alpha Huawei builds publish per-ABI APKs (-arm64 / -arm32) to keep each
+    // download small. Pick the asset matching this device's primary ABI; fall
+    // back to a universal (unsuffixed) APK or any non-debug APK for compatibility.
+    private fun pickApkAsset(asset: ReleaseAssets): Boolean {
+        val name = asset.name
+        if (!name.endsWith(".apk") || name.contains("debug")) return false
+        val is64 = Const.CPU_ABI == "arm64-v8a"
+        val arm64Asset = name.contains("arm64", ignoreCase = true)
+        val arm32Asset = name.contains("arm32", ignoreCase = true) ||
+            name.contains("armeabi", ignoreCase = true)
+        return when {
+            is64 && arm64Asset -> true
+            !is64 && arm32Asset -> true
+            // Universal APK (no ABI suffix) is acceptable for any device
+            !arm64Asset && !arm32Asset -> true
+            else -> false
+        }
+    }
+
+    // Resolve the best APK asset: exact ABI match first, then universal APK,
+    // then any non-debug APK. Never crash if no asset matches.
+    private fun Release.bestApkAsset(selector: (ReleaseAssets) -> Boolean): ReleaseAssets? =
+        assets.find(selector)
+            ?: assets.firstOrNull { it.name.endsWith(".apk") && !it.name.contains("debug") }
+
+    private fun Release.asPublicInfo(selector: (ReleaseAssets) -> Boolean): UpdateInfo {
         val version = tag.drop(1)
         val date = dateFormat.format(createdTime)
         return UpdateInfo(
             version = version,
             versionCode = versionCode,
-            link = assets.find(selector)!!.url,
+            link = bestApkAsset(selector)?.url.orEmpty(),
             note = "## $date $name\n\n$body"
         )
     }
 
-    private inline fun Release.asCanaryInfo(selector: (ReleaseAssets) -> Boolean): UpdateInfo {
+    private fun Release.asCanaryInfo(selector: (ReleaseAssets) -> Boolean): UpdateInfo {
         return UpdateInfo(
             version = name.substring(8, 16),
             versionCode = versionCode,
-            link = assets.find(selector)!!.url,
+            link = bestApkAsset(selector)?.url.orEmpty(),
             note = "## $name\n\n$body"
         )
     }

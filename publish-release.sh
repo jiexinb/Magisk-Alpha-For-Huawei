@@ -16,7 +16,8 @@ say()  { printf '\033[1;32m[*]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*"; exit 1; }
 
-APK_NAME="Magisk-Alpha-0972f67d-alpha-hw.apk"
+APK_ARM64="Magisk-Alpha-0972f67d-alpha-hw-arm64.apk"
+APK_ARM32="Magisk-Alpha-0972f67d-alpha-hw-arm32.apk"
 VERSION_NAME="$(grep -E '^version=' config.prop | head -1 | cut -d= -f2)"
 VERSION_CODE="$(grep -E '^versionCode=' app/gradle.properties | head -1 | cut -d= -f2)"
 [ -n "$VERSION_NAME" ] || die "无法从 config.prop 读取 version"
@@ -31,10 +32,13 @@ if ! [[ "$TAG" =~ ^v[0-9a-f]{6,}-alpha-hw.*$ ]]; then
 fi
 say "版本: $VERSION_NAME ($VERSION_CODE)  tag: $TAG"
 
-# 1. 构建
-say "调用 build-release.sh ..."
-./build-release.sh || die "构建失败"
-[ -f "$ROOT/$APK_NAME" ] || die "构建产物缺失: $APK_NAME"
+# 1. 构建两个单 ABI APK（分开发布以减小单包体积）
+say "构建 arm64 单架构包 ..."
+./build-release.sh arm64 || die "arm64 构建失败"
+[ -f "$ROOT/$APK_ARM64" ] || die "构建产物缺失: $APK_ARM64"
+say "构建 arm32 单架构包 ..."
+./build-release.sh arm32 || die "arm32 构建失败"
+[ -f "$ROOT/$APK_ARM32" ] || die "构建产物缺失: $APK_ARM32"
 
 # 2. 生成 release notes（App 更新时会显示）
 NOTES="release-notes.md"
@@ -54,20 +58,25 @@ cat > "$NOTES" <<EOF
 - 直接安装分区选择弹窗，默认选中已修补分区
 - 移除 su 签名/客户端校验，避免"不认 su"
 - 保留 Alpha 行为：内置 Zygisk 伪装 heapprofd_client.so、无 addon.d
-- 仅 ARM64 / ARM32，体积约 5.8 MB
+
+**分架构发布（减小体积）**
+- \`-arm64.apk\`：仅 arm64-v8a，适合 64 位设备（推荐）
+- \`-arm32.apk\`：仅 armeabi-v7a，适合 32 位设备
+- App 检查更新时会自动按设备架构下载对应包
 
 版本: \`$VERSION_NAME\`  code: \`$VERSION_CODE\`
 
 ## 安装
-直接安装本 APK；若要刷入，请在 App 内选择 ramdisk 分区修补后刷入。
+下载与设备架构对应的 APK 直接安装；App 内检查更新会自动选择正确的包。
+若要刷入，请在 App 内选择 ramdisk 分区修补后刷入。
 使用第三方 Zygisk 时请在设置中关闭内置 Zygisk；两者二选一，不要同时开启。
 详情见仓库 README。
 EOF
 say "已生成 $NOTES"
 
 # 3. 校验和
-sha256sum "$APK_NAME" > "$APK_NAME.sha256"
-cat "$APK_NAME.sha256"
+sha256sum "$APK_ARM64" "$APK_ARM32" > apks.sha256
+cat apks.sha256
 
 # 4. 打 tag（若不存在）
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
@@ -78,6 +87,7 @@ else
 fi
 
 say "完成。请上传以下文件到 GitHub Release（tag: $TAG）："
-say "  - $APK_NAME"
+say "  - $APK_ARM64"
+say "  - $APK_ARM32"
 say "  - $NOTES（作为 release body）"
-say "  - $APK_NAME.sha256（可选）"
+say "  - apks.sha256（可选）"
