@@ -8,12 +8,22 @@ crate-type = ["staticlib"]
 path = "lib.rs"
 
 [features]
-# Restore upstream Alpha su authorization: whitelist mode.
-# su-check-db consults the superuser DB and denies any uid not explicitly
-# granted by the user in the app (default Deny) -> no root without grant.
-# check-client ensures the su client is magisk's own binary.
-# check-signature is kept for parity with upstream (no active code refs).
-default = ["check-signature", "check-client", "su-check-db"]
+# Huawei-compatible whitelist: only su-check-db is enabled.
+#
+# - su-check-db: THE whitelist core. Consults the superuser DB and denies any
+#   uid not explicitly granted in the app (default Deny) -> no root without
+#   grant. This is what the user asked for and it stays ON.
+#
+# - check-client: DISABLED on purpose. It verifies the su client via
+#   /proc/<pid>/exe st_dev/st_ino against magiskd's own binary. On Huawei /
+#   Kirin devices with split ramdisk, magiskd (ramdisk copy) and the su client
+#   (app-installed copy) are DIFFERENT inodes, so this check rejects every
+#   non-root client INCLUDING the manager BEFORE authorization is evaluated
+#   -> ACCESS_DENIED -> root is lost and "Magisk Logs" reads back -1.
+#
+# - check-signature: no active code refs; enabling it would only force-
+#   uninstall a manager signed with the user's own platform key.
+default = ["su-check-db"]
 
 check-signature = []
 check-client = []
